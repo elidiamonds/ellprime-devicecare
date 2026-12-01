@@ -59,8 +59,8 @@ fn read_property(serial: &str, property: &str) -> Option<String> {
         return None;
     }
 
-    // Both the subcommand and property are fixed by this module; serial is a
-    // separate process argument and is never interpreted by a shell.
+    // Fixed ADB subcommand and property; serial is a separate process argument.
+    // No shell is involved and no caller-supplied command is executed.
     let output = Command::new("adb")
         .args(["-s", serial, "shell", "getprop", property])
         .output()
@@ -162,5 +162,30 @@ pub fn scan_android_devices() -> DeviceScanResult {
         } else {
             format!("ADB detected {count} device(s).")
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{descriptor_value, safe_serial};
+
+    #[test]
+    fn accepts_common_adb_serial_formats() {
+        assert!(safe_serial("R58N123ABC"));
+        assert!(safe_serial("192.168.1.5:5555"));
+    }
+
+    #[test]
+    fn rejects_empty_or_command_like_serials() {
+        assert!(!safe_serial(""));
+        assert!(!safe_serial("device;whoami"));
+        assert!(!safe_serial("serial with spaces"));
+    }
+
+    #[test]
+    fn parses_model_and_product_descriptors() {
+        let line = "ZX1G22B7 device product:oriole model:Pixel_6 device:oriole";
+        assert_eq!(descriptor_value(line, "model").as_deref(), Some("Pixel 6"));
+        assert_eq!(descriptor_value(line, "product").as_deref(), Some("oriole"));
     }
 }
