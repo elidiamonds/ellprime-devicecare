@@ -4,12 +4,15 @@
 - [x] React + TypeScript + Vite frontend
 - [x] Tauri 2 and Rust entry point
 - [x] Responsive dashboard and navigation
-- [ ] Verify Windows toolchain and desktop build
 
-## Milestone 2 — Device discovery
-- Native device-service abstraction and ADB availability check
-- Connected device model, Android version and authorization state
-- Clear handling for missing drivers, unauthorized devices and disconnections
+## Milestone 2 — Android device discovery
+- [x] Detect ADB availability from the Windows PATH
+- [x] Scan connected devices with `adb devices -l`
+- [x] Distinguish authorized, unauthorized and offline states
+- [x] Read basic properties from authorized devices only
+- [x] Keep process arguments fixed; do not execute arbitrary shell input
+- [ ] Validate against physical Android devices on Windows
+- [ ] Add automated Rust tests and connection-state polling
 
 ## Milestone 3 — Diagnostics
 - Non-destructive device information and diagnostic reports
@@ -28,4 +31,7 @@
 ## Milestone 6 — Release readiness
 - Integration tests, security review, dependency audit, accessibility and Windows packaging
 
-## Non-goals: FRP/account-lock/screen-lock bypass, anti-theft circumvention, exploit-based access, silent destructive operations or universal repair claims.
+## Non-goals
+- FRP, account-lock, screen-lock or anti-theft bypass
+- Exploit-based access or privilege escalation
+- Silent destructive operations or universal repair claims
