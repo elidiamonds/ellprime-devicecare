@@ -2,32 +2,52 @@
 
 **Windows-first Android diagnostics and service workstation by Ellprime Group.**
 
-Ellprime DeviceCare is a desktop toolkit for authorized Android device discovery, diagnostics, file management, backup workflows, and guided service. This repository is being developed in milestones, beginning with the desktop foundation.
+Ellprime DeviceCare is a desktop toolkit for authorized Android device discovery, diagnostics, file management, backup workflows, and guided service.
 
-## Technology
+## Current release: 0.2.0 — Phase 2 device discovery
+
 - Tauri 2 + Rust desktop shell
 - React + TypeScript + Vite frontend
-- Android Debug Bridge (ADB) through a constrained native service layer
-- Local-first persistence; SQLite planned for device and repair history
+- Read-only Android Debug Bridge (ADB) discovery
+- Authorized / unauthorized / offline connection states
+- Basic device properties for authorized devices
+- Responsive dashboard and device status view
+
+## Windows development requirements
+
+- Node.js 20+ and npm
+- Rust stable and Microsoft C++ Build Tools
+- WebView2 Runtime
+- Android SDK Platform-Tools (ADB), added to Windows PATH for device discovery
+
+See [Windows Android setup](docs/ANDROID-SETUP.md).
 
 ## Development
-Requirements: Node.js 20+, npm, Rust stable, Microsoft C++ Build Tools and WebView2 on Windows.
 
-- `npm install`
-- `npm run dev` — frontend development
-- `npm run tauri dev` — desktop development
-- `npm run tauri build` — Windows installer build
+```bash
+npm install
+npm run dev
+npm run tauri dev
+npm run build
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
-## Product milestones
-1. Desktop foundation and responsive workspace
-2. Authorized Android device discovery
+## Product roadmap
+
+1. Desktop foundation — implemented
+2. Android device discovery — implemented; physical Windows device validation pending
 3. Non-destructive diagnostics and reports
 4. Authorized file transfer, backup and app inventory
 5. Optional AI-assisted diagnostic explanations
 6. Security review, testing and Windows release packaging
 
 ## Safety and privacy
-No FRP, account-lock, screen-lock or anti-theft bypass. No exploit-based access or unauthorized data extraction. Destructive operations require a clear explanation and explicit confirmation. AI recommendations are advisory; arbitrary generated shell commands are never executed. Device content remains local unless the user explicitly opts into a disclosed cloud feature.
+
+Phase 2 runs fixed ADB discovery and property-read operations only. It does not execute arbitrary shell commands, copy personal files, modify device settings, install packages, unlock bootloaders, root devices, or bypass screen/account protections. USB debugging authorization must be approved by the device owner on the phone.
+
+Device content remains local unless a future feature explicitly requests informed consent for a disclosed cloud service.
 
 ## License
+
 Copyright © Ellprime Group. All rights reserved. No redistribution or commercial reuse without written authorization.
