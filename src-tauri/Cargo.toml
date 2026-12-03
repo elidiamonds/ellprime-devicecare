@@ -1,6 +1,6 @@
 [package]
 name = "ellprime-devicecare"
-version = "0.2.0"
+version = "0.3.0"
 description = "Ellprime DeviceCare desktop application"
 authors = ["Ellprime Group"]
 edition = "2021"
