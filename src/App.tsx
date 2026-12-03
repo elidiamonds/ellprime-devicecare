@@ -1,120 +1,84 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Activity, ArrowRight, CheckCircle2, ChevronDown, CircleHelp, Cpu, FileClock, FolderOpen, Gauge, HardDrive, LayoutDashboard, LifeBuoy, LoaderCircle, Menu, MonitorSmartphone, RefreshCw, Settings, ShieldCheck, Smartphone, Sparkles, Usb, Wifi, X, AlertTriangle, Cable } from "lucide-react";
+import { Activity, ArrowRight, BatteryCharging, CheckCircle2, Cpu, HardDrive, LayoutDashboard, LoaderCircle, RefreshCw, ShieldCheck, Smartphone, Usb, AlertTriangle } from "lucide-react";
 
-type AndroidDevice = {
-  serial: string;
-  state: string;
-  model: string | null;
-  manufacturer: string | null;
-  androidVersion: string | null;
-  sdkVersion: string | null;
-  product: string | null;
-};
-type DeviceScanResult = {
-  adbAvailable: boolean;
-  adbVersion: string | null;
-  devices: AndroidDevice[];
-  message: string;
+type AndroidDevice = { serial: string; state: string; model: string | null; manufacturer: string | null; androidVersion: string | null; sdkVersion: string | null; product: string | null };
+type DeviceScanResult = { adbAvailable: boolean; adbVersion: string | null; devices: AndroidDevice[]; message: string };
+type DeviceDiagnostics = {
+  serial: string; model: string | null; manufacturer: string | null; androidVersion: string | null;
+  sdkVersion: string | null; deviceName: string | null; hardware: string | null;
+  battery: { levelPercent: number | null; status: string | null; health: string | null; temperatureC: number | null; voltageMv: number | null; plugged: string | null };
+  storage: { filesystem: string | null; totalBytes: number | null; usedBytes: number | null; availableBytes: number | null; usedPercent: number | null };
+  notes: string[];
 };
 
-const items = [
-  ["Overview", LayoutDashboard, "WORKSPACE"],
-  ["Device diagnostics", Activity, "DEVICE TOOLS"],
-  ["File manager", FolderOpen, "DEVICE TOOLS"],
-  ["App manager", Smartphone, "DEVICE TOOLS"],
-  ["Backup & restore", HardDrive, "DEVICE TOOLS"],
-  ["Repair history", FileClock, "WORKSPACE"],
-  ["AI assistant", Sparkles, "INTELLIGENCE"],
-  ["Settings", Settings, "PREFERENCES"],
-] as const;
-
-function stateLabel(state: string) {
-  if (state === "device") return "Authorized";
-  if (state === "unauthorized") return "Authorization required";
-  if (state === "offline") return "Offline";
-  return state;
-}
-
-function DeviceList({ devices }: { devices: AndroidDevice[] }) {
-  if (devices.length === 0) {
-    return <div className="no-devices"><Cable size={22}/><b>No Android devices detected</b><span>Connect a phone with a data-capable USB cable, enable Developer options and USB debugging, then approve the computer prompt on the phone.</span></div>;
-  }
-  return <div className="device-list">{devices.map(device => <div className="device-row" key={device.serial}>
-    <div className="device-icon"><Smartphone size={20}/></div>
-    <div className="device-main"><b>{device.model || "Android device"}</b><small>{device.manufacturer || "Manufacturer unavailable"} · {device.serial}</small>
-      {device.state === "device" && <small>{[device.androidVersion && `Android ${device.androidVersion}`, device.sdkVersion && `API ${device.sdkVersion}`, device.product].filter(Boolean).join(" · ")}</small>}
-      {device.state === "unauthorized" && <small>Unlock the phone and approve the USB debugging authorization prompt.</small>}
-      {device.state === "offline" && <small>Reconnect the cable or restart the device and try scanning again.</small>}
-    </div>
-    <span className={device.state === "device" ? "device-state good" : "device-state warn"}>{stateLabel(device.state)}</span>
-  </div>)}</div>;
-}
+const nav = [["Overview", LayoutDashboard], ["Device diagnostics", Activity]] as const;
+const formatBytes = (value: number | null) => value === null ? "Unavailable" : value >= 1_073_741_824 ? `${(value / 1_073_741_824).toFixed(1)} GB` : `${(value / 1_048_576).toFixed(0)} MB`;
 
 export default function App() {
   const [active, setActive] = useState("Overview");
-  const [menu, setMenu] = useState(false);
-  const [message, setMessage] = useState("Connect an Android device with USB debugging enabled to begin.");
   const [devices, setDevices] = useState<AndroidDevice[]>([]);
   const [adbAvailable, setAdbAvailable] = useState<boolean | null>(null);
-  const [adbVersion, setAdbVersion] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [lastScan, setLastScan] = useState<string | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnostic, setDiagnostic] = useState<DeviceDiagnostics | null>(null);
+  const [message, setMessage] = useState("Connect an Android device with USB debugging enabled to begin.");
+  const [error, setError] = useState("");
 
   async function scanDevices() {
-    setScanning(true);
-    setMessage("Checking ADB and scanning USB-connected Android devices…");
+    setScanning(true); setError(""); setMessage("Checking ADB and connected devices…");
     try {
       const result = await invoke<DeviceScanResult>("scan_android_devices");
-      setDevices(result.devices);
-      setAdbAvailable(result.adbAvailable);
-      setAdbVersion(result.adbVersion);
-      setLastScan(new Date().toLocaleTimeString());
-      setMessage(result.message);
-    } catch (error) {
-      setAdbAvailable(null);
-      setMessage(`Device discovery is available in the installed desktop app. ${String(error)}`);
-    } finally {
-      setScanning(false);
-    }
+      setDevices(result.devices); setAdbAvailable(result.adbAvailable); setMessage(result.message);
+      setDiagnostic(null);
+    } catch (e) { setError(String(e)); setMessage("Device discovery could not run in this environment."); }
+    finally { setScanning(false); }
   }
 
-  const connectedCount = devices.filter(device => device.state === "device").length;
+  async function runDiagnostics(serial: string) {
+    setDiagnosing(true); setError(""); setDiagnostic(null);
+    try {
+      const result = await invoke<DeviceDiagnostics>("get_device_diagnostics", { serial });
+      setDiagnostic(result); setMessage("Read-only diagnostics completed. No device settings or personal files were changed.");
+    } catch (e) { setError(String(e)); }
+    finally { setDiagnosing(false); }
+  }
 
+  const authorized = devices.filter(d => d.state === "device");
   return <div className="shell">
-    {menu && <button className="scrim" onClick={() => setMenu(false)} aria-label="Close menu"/>}
-    <aside className={menu ? "sidebar open" : "sidebar"}>
-      <div className="brand"><div className="logo"><Smartphone/></div><div><b>ellprime<span>devicecare</span></b><small>DEVICE SERVICE SUITE</small></div><button className="close" onClick={() => setMenu(false)}><X/></button></div>
-      <div className="workspace"><i/> Personal workstation <ChevronDown/></div>
-      <nav>{items.map(([label, Icon, group], index) => <div key={label}>{group !== items[index - 1]?.[2] && <label>{group}</label>}<button className={active === label ? "nav active" : "nav"} onClick={() => { setActive(label); setMenu(false); }}><Icon/><span>{label}</span>{label === "AI assistant" && <em>NEW</em>}</button></div>)}</nav>
-      <div className="bottom"><div className="help"><LifeBuoy/><b>Need a hand?</b><p>Guides and troubleshooting resources will be available here.</p></div><div className="profile"><div className="avatar">E</div><div><b>Ellprime Group</b><small>Technician workspace</small></div></div></div>
+    <aside className="sidebar">
+      <div className="brand"><div className="logo"><Smartphone/></div><div><b>ellprime<span>devicecare</span></b><small>DEVICE SERVICE SUITE</small></div></div>
+      <div className="workspace"><i/> Personal workstation</div>
+      <nav>{nav.map(([label, Icon]) => <button key={label} className={active === label ? "nav active" : "nav"} onClick={() => setActive(label)}><Icon/><span>{label}</span></button>)}</nav>
+      <div className="bottom"><div className="help"><ShieldCheck/><b>Safe diagnostics</b><p>Read-only checks for devices you are authorized to service.</p></div><div className="profile"><div className="avatar">E</div><div><b>Ellprime Group</b><small>Technician workspace</small></div></div></div>
     </aside>
     <main>
-      <header><button className="hamb" onClick={() => setMenu(true)}><Menu/></button><div className="crumb">Workspace <span>/</span> <b>{active}</b></div><div className="topstatus"><i/> Local device service <CircleHelp/><div className="avatar">E</div></div></header>
+      <header><div className="crumb">Workspace <span>/</span> <b>{active}</b></div><div className="topstatus"><i/> Local device service</div></header>
       <div className="page">
-        <div className="intro"><div><small>ELLPRIME DEVICECARE　•　DESKTOP</small><h1>{active === "Overview" ? "Device workspace" : active}</h1><p>Your Android service centre, all in one place.</p></div><div className="version"><i/> DEVICE DISCOVERY <b>v0.2.0</b></div></div>
+        <div className="intro"><div><small>ELLPRIME DEVICECARE • DESKTOP</small><h1>{active === "Overview" ? "Device workspace" : "Device diagnostics"}</h1><p>Android device discovery and read-only service diagnostics.</p></div><div className="version"><i/> PHASE 3 <b>v0.3.0</b></div></div>
 
-        {active === "Overview" ? <>
-          <section className="hero"><div className="device-art"><div className="orbit one"/><div className="orbit two"/><div className="phone"><Smartphone/></div><div className="usb"><Usb/></div></div><div className="hero-copy"><small>●　ANDROID DEVICE BRIDGE</small><h2>Connect your Android device</h2><p>Connect a phone over USB, approve its debugging prompt, then scan to identify the device and read basic system information.</p><button onClick={scanDevices} disabled={scanning}>{scanning ? <LoaderCircle className="spin"/> : <RefreshCw/>}{scanning ? "Scanning…" : "Scan for devices"} <ArrowRight/></button></div><div className="hero-watermark">DEVICE<br/>BRIDGE</div></section>
+        <section className="hero"><div className="device-art"><div className="orbit one"/><div className="orbit two"/><div className="phone"><Smartphone/></div><div className="usb"><Usb/></div></div><div className="hero-copy"><small>● ANDROID DEVICE BRIDGE</small><h2>Connect your Android device</h2><p>Connect a phone over USB, approve its debugging prompt, then scan to read its device diagnostics.</p><button onClick={scanDevices} disabled={scanning}>{scanning ? <LoaderCircle className="spin"/> : <RefreshCw/>}{scanning ? "Scanning…" : "Scan for devices"} <ArrowRight/></button></div><div className="hero-watermark">DEVICE<br/>BRIDGE</div></section>
 
-          <div className="section-title"><div><h3>Connected devices</h3><p>Live results from Android Debug Bridge.</p></div><button className="refresh" onClick={scanDevices} disabled={scanning}>{scanning ? <LoaderCircle className="spin"/> : <RefreshCw/>} Scan again</button></div>
-          <section className="panel device-panel">
-            <div className="device-summary"><div className="summary-item"><span>ADB STATUS</span><b className={adbAvailable ? "status-good" : adbAvailable === false ? "status-bad" : ""}>{adbAvailable === null ? "Not checked" : adbAvailable ? "Available" : "Not installed"}</b></div><div className="summary-item"><span>AUTHORIZED DEVICES</span><b>{connectedCount}</b></div><div className="summary-item"><span>LAST SCAN</span><b>{lastScan || "Not yet scanned"}</b></div></div>
-            {adbVersion && <div className="adb-version">{adbVersion}</div>}
-            <DeviceList devices={devices}/>
-            {adbAvailable === false && <div className="install-note"><AlertTriangle size={17}/><span><b>Android Platform-Tools required.</b> Install Google's official Android SDK Platform-Tools, add its folder to your Windows PATH, restart DeviceCare, and scan again.</span></div>}
-          </section>
+        <div className="section-title"><div><h3>{active === "Overview" ? "Connected devices" : "Diagnostic workspace"}</h3><p>Only authorized and online devices can be diagnosed.</p></div><button className="refresh" onClick={scanDevices} disabled={scanning}>{scanning ? <LoaderCircle className="spin"/> : <RefreshCw/>} Scan again</button></div>
+        <section className="panel device-panel">
+          <div className="device-summary"><div className="summary-item"><span>ADB STATUS</span><b className={adbAvailable ? "status-good" : adbAvailable === false ? "status-bad" : ""}>{adbAvailable === null ? "Not checked" : adbAvailable ? "Available" : "Not installed"}</b></div><div className="summary-item"><span>AUTHORIZED DEVICES</span><b>{authorized.length}</b></div><div className="summary-item"><span>DEVICES DETECTED</span><b>{devices.length}</b></div></div>
+          {devices.length === 0 ? <div className="no-devices"><Usb size={22}/><b>No Android devices detected</b><span>Install Android Platform-Tools, enable USB debugging, connect a data-capable cable and approve the authorization prompt.</span></div> : <div className="device-list">{devices.map(device => <div className="device-row" key={device.serial}><div className="device-icon"><Smartphone/></div><div className="device-main"><b>{device.model || "Android device"}</b><small>{device.manufacturer || "Manufacturer unavailable"} · {device.serial}</small><small>{device.state === "device" ? `Android ${device.androidVersion || "?"} · API ${device.sdkVersion || "?"}` : device.state === "unauthorized" ? "Approve USB debugging on the phone." : `Connection state: ${device.state}`}</small></div><span className={device.state === "device" ? "device-state good" : "device-state warn"}>{device.state === "device" ? "Authorized" : device.state}</span>{device.state === "device" && <button className="refresh" onClick={() => { setActive("Device diagnostics"); runDiagnostics(device.serial); }} disabled={diagnosing}>{diagnosing ? <LoaderCircle className="spin"/> : <Activity/>} Diagnose</button>}</div>)}</div>}
+          {adbAvailable === false && <div className="install-note"><AlertTriangle/><span><b>Android Platform-Tools required.</b> Install Google's official ADB tools and add their folder to Windows PATH.</span></div>}
+        </section>
 
-          <div className="section-title"><div><h3>Workspace overview</h3><p>A quick look at your device service environment.</p></div></div>
-          <div className="stats">{[["CONNECTED DEVICES",String(connectedCount),"authorized",MonitorSmartphone],["DEVICES DETECTED",String(devices.length),"USB / ADB",Usb],["BACKUPS CREATED","0","backups",HardDrive],["DEVICE HEALTH","—","","ShieldCheck"]].map(([title,value,unit,Icon]) => <div className="stat" key={title as string}><div className="stat-head">{title}<span><Icon/></span></div><strong>{value as string}<small> {unit as string}</small></strong><p>{title === "CONNECTED DEVICES" ? "Authorized and responding" : title === "DEVICES DETECTED" ? "Includes unauthorized or offline" : "Available in later milestones"}</p></div>)}</div>
-
-          <div className="columns"><section className="panel"><div className="panel-head"><div><h3>Quick access</h3><p>Tools for your device service workflow.</p></div><small>04 TOOLS</small></div><div className="tools">{[["Device diagnostics","Inspect device status and health.",Activity],["File manager","Browse and transfer device files.",FolderOpen],["App manager","Review installed applications.",Smartphone],["Backup & restore","Protect supported device data.",HardDrive]].map(([name, desc, Icon]) => <button className="tool" key={name as string} onClick={() => setActive(name as string)}><span><Icon/></span><div><b>{name as string}</b><small>{desc as string}</small></div><ArrowRight/></button>)}</div></section>
-            <section className="panel"><div className="panel-head"><div><h3>System readiness</h3><p>Desktop environment checklist.</p></div><small className="ready"><CheckCircle2/> PHASE 2</small></div><div className="checks"><div><CheckCircle2/><span><b>Application workspace</b><small>Interface loaded successfully</small></span><em>READY</em></div><div><CheckCircle2/><span><b>ADB device discovery</b><small>Read-only device scan implemented</small></span><em>READY</em></div><div><Wifi/><span><b>Device authorization</b><small>Android approval is required</small></span><em className="pending">USER ACTION</em></div><div><Cpu/><span><b>Diagnostic engine</b><small>Next implementation milestone</small></span><em className="pending">NEXT</em></div></div></section></div>
-          <div className="safety"><ShieldCheck/><p><b>Built with device safety in mind.</b> DeviceCare reads basic properties only from authorized devices. It does not bypass security controls or modify device data.</p></div>
-        </> : active === "Device diagnostics" ? <section className="panel diagnostics-panel"><div className="panel-head"><div><h3>Android device discovery</h3><p>Read-only connection status and device identification.</p></div><button className="refresh" onClick={scanDevices} disabled={scanning}>{scanning ? <LoaderCircle className="spin"/> : <RefreshCw/>} Scan devices</button></div><div className="device-summary"><div className="summary-item"><span>ADB</span><b>{adbAvailable === null ? "Not checked" : adbAvailable ? "Available" : "Missing"}</b></div><div className="summary-item"><span>AUTHORIZED</span><b>{connectedCount}</b></div><div className="summary-item"><span>DETECTED</span><b>{devices.length}</b></div></div><DeviceList devices={devices}/>{!lastScan && <p className="hint">Run a scan to check your connected devices.</p>}</section> : <section className="empty"><div><Settings/></div><h2>{active} is on the roadmap</h2><p>This module will become available as the device-service foundation is implemented and tested.</p><button onClick={() => setActive("Overview")}>Back to overview <ArrowRight/></button></section>}
-
+        {error && <div className="error-note"><AlertTriangle size={16}/>{error}</div>}
+        {diagnostic && <><div className="section-title"><div><h3>Diagnostic report</h3><p>Device: {diagnostic.model || diagnostic.serial} · Report generated locally</p></div><span className="ready"><CheckCircle2/> READ ONLY</span></div>
+          <div className="stats">
+            <div className="stat"><div className="stat-head">BATTERY LEVEL <span><BatteryCharging/></span></div><strong>{diagnostic.battery.levelPercent === null ? "—" : `${diagnostic.battery.levelPercent}%`}</strong><p>{diagnostic.battery.status || "Status unavailable"}</p></div>
+            <div className="stat"><div className="stat-head">BATTERY HEALTH <span><Activity/></span></div><strong className="small-value">{diagnostic.battery.health || "Unavailable"}</strong><p>Reported by Android; not a lifespan estimate</p></div>
+            <div className="stat"><div className="stat-head">STORAGE USED <span><HardDrive/></span></div><strong>{diagnostic.storage.usedPercent === null ? "—" : `${diagnostic.storage.usedPercent}%`}</strong><p>{formatBytes(diagnostic.storage.usedBytes)} of {formatBytes(diagnostic.storage.totalBytes)}</p></div>
+            <div className="stat"><div className="stat-head">BATTERY TEMPERATURE <span><Cpu/></span></div><strong>{diagnostic.battery.temperatureC === null ? "—" : `${diagnostic.battery.temperatureC.toFixed(1)}°C`}</strong><p>{diagnostic.battery.voltageMv ? `${diagnostic.battery.voltageMv} mV` : "Voltage unavailable"}</p></div>
+          </div>
+          <section className="panel report-panel"><div className="panel-head"><div><h3>Device information</h3><p>System properties reported by the connected device.</p></div></div><div className="report-grid">{[["Manufacturer",diagnostic.manufacturer],["Model",diagnostic.model],["Android version",diagnostic.androidVersion],["SDK version",diagnostic.sdkVersion],["Device codename",diagnostic.deviceName],["Hardware",diagnostic.hardware],["Power source",diagnostic.battery.plugged],["Storage available",formatBytes(diagnostic.storage.availableBytes)]].map(([label,value]) => <div className="report-field" key={label}><span>{label}</span><b>{value || "Unavailable"}</b></div>)}</div>{diagnostic.notes.length > 0 && <div className="report-notes"><b>Diagnostic notes</b>{diagnostic.notes.map(note => <p key={note}>• {note}</p>)}</div>}</section>
+        </>}
+        <div className="safety"><ShieldCheck/><p><b>Privacy and safety.</b> Diagnostics use fixed, read-only Android commands. The app does not browse personal files, execute custom shell input, change settings, or bypass screen/account protections.</p></div>
         <div className="message"><i/> {message}</div>
-        <footer><span>© 2026 Ellprime Group. All rights reserved.</span><span>● DeviceCare v0.2.0　•　Built for Windows</span></footer>
+        <footer><span>© 2026 Ellprime Group. All rights reserved.</span><span>DeviceCare v0.3.0 • Windows desktop</span></footer>
       </div>
     </main>
   </div>;
