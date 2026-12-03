@@ -4,13 +4,13 @@
 
 Ellprime DeviceCare is a desktop toolkit for authorized Android device discovery, diagnostics, file management, backup workflows, and guided service.
 
-## Current release: 0.2.0 — Phase 2 device discovery
+## Current release: 0.3.0 — Phase 3 read-only diagnostics
 
 - Tauri 2 + Rust desktop shell
 - React + TypeScript + Vite frontend
 - Read-only Android Debug Bridge (ADB) discovery
 - Authorized / unauthorized / offline connection states
-- Basic device properties for authorized devices
+- Basic device properties for authorized devices\n- Read-only battery and /data storage diagnostics\n- Hardware and Android system information\n- On-screen diagnostic report with unavailable-field notes
 - Responsive dashboard and device status view
 
 ## Windows development requirements
@@ -37,7 +37,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 1. Desktop foundation — implemented
 2. Android device discovery — implemented; physical Windows device validation pending
-3. Non-destructive diagnostics and reports
+3. Non-destructive diagnostics and reports — implemented; device validation pending
 4. Authorized file transfer, backup and app inventory
 5. Optional AI-assisted diagnostic explanations
 6. Security review, testing and Windows release packaging
